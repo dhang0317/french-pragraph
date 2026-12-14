@@ -564,6 +564,43 @@
       inputContent.value = '';
       uploadModal.classList.remove('open');
     });
+
+    // 7. 遠端 MCP 網址彈窗與一鍵複製
+    const mcpModal = document.getElementById('mcp-modal');
+    const openMcpBtn = document.getElementById('open-mcp-btn');
+    const closeMcpBtn = document.getElementById('close-mcp-btn');
+    const mcpUrlInput = document.getElementById('mcp-url-input');
+    const copyMcpUrlBtn = document.getElementById('copy-mcp-url-btn');
+
+    if (mcpUrlInput && window.location.protocol.startsWith('http')) {
+      mcpUrlInput.value = `${window.location.origin}/api/mcp`;
+    }
+    if (openMcpBtn && mcpModal) {
+      openMcpBtn.addEventListener('click', () => mcpModal.classList.add('open'));
+    }
+    if (closeMcpBtn && mcpModal) {
+      closeMcpBtn.addEventListener('click', () => mcpModal.classList.remove('open'));
+    }
+    if (mcpModal) {
+      mcpModal.addEventListener('click', (e) => {
+        if (e.target === mcpModal) mcpModal.classList.remove('open');
+      });
+    }
+    if (copyMcpUrlBtn && mcpUrlInput) {
+      copyMcpUrlBtn.addEventListener('click', async () => {
+        const url = mcpUrlInput.value;
+        try {
+          await navigator.clipboard.writeText(url);
+        } catch (_) {
+          mcpUrlInput.select();
+          document.execCommand('copy');
+        }
+        copyMcpUrlBtn.textContent = '已複製 ✓';
+        setTimeout(() => {
+          copyMcpUrlBtn.textContent = '複製網址';
+        }, 1800);
+      });
+    }
   }
 
   function connectFirebaseSync() {

@@ -26,6 +26,7 @@
     <div class="bar-right">
       <button id="toggle-side-trans-btn" type="button" class="btn btn-main">中譯</button>
       <button id="open-upload-btn" type="button" class="btn">上傳文章</button>
+      <button id="open-mcp-btn" type="button" class="btn">MCP</button>
       <button id="theme-btn" type="button" class="btn">深色</button>
     </div>
   </header>
@@ -85,8 +86,30 @@
     </div>
   </div>
 
+  <!-- 遠端 MCP 連線資訊彈窗 -->
+  <div id="mcp-modal" class="modal-layer">
+    <div class="modal-card">
+      <div class="modal-top">
+        <h3>遠端 MCP 網址</h3>
+        <button id="close-mcp-btn" type="button" class="btn">關閉</button>
+      </div>
+      <div class="modal-content">
+        <p style="font-size: 14px; color: var(--text-secondary); margin-bottom: 10px; line-height: 1.6;">
+          將以下 Streamable HTTP MCP 網址貼到支援遠端 MCP 的 AI 客戶端，即可直接讀寫本網站的法文書庫：
+        </p>
+        <div style="display: flex; gap: 8px; margin-bottom: 14px;">
+          <input id="mcp-url-input" type="text" class="input-text" readonly value="https://my-project-two-rose-99.vercel.app/api/mcp" style="margin-bottom: 0; font-family: monospace; font-size: 13px;" />
+          <button id="copy-mcp-url-btn" type="button" class="btn btn-main" style="white-space: nowrap;">複製網址</button>
+        </div>
+        <div style="font-size: 13px; color: var(--text-secondary); line-height: 1.7;">
+          <strong>支援工具：</strong><code>list_articles</code>、<code>get_article</code>、<code>add_article</code>、<code>delete_article</code>、<code>import_article_from_url</code>、<code>translate_french</code>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="js/french-analyzer.js?v=9"></script>
-  <script src="js/app.js?v=13"></script>
+  <script src="js/app.js?v=14"></script>
   <script type="module" src="js/firebase-sync.js?v=3"></script>
   <script>
     if ('serviceWorker' in navigator) {

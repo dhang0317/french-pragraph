@@ -1,10 +1,10 @@
-const CACHE_NAME = 'atelier-de-lecture-v8';
+const CACHE_NAME = 'atelier-de-lecture-v9';
 const PRECACHE_URLS = [
   './',
   './index.html',
   './css/styles.css?v=8',
   './js/french-analyzer.js?v=9',
-  './js/app.js?v=13',
+  './js/app.js?v=14',
   './js/firebase-sync.js?v=3',
   './data/library.json',
   './manifest.webmanifest',
