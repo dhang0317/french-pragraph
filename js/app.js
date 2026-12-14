@@ -138,6 +138,7 @@
     }).join('');
 
     // 2. 渲染右側中文對照
+    const myRenderToken = ++renderToken;
     if (art.translation) {
       const transParas = art.translation.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
       articleTranslation.innerHTML = transParas.map((tp, idx) =>
@@ -149,74 +150,167 @@
         `<p class="trans-para" data-para-idx="${idx}" id="trans-p-${idx}">翻譯生成中...</p>`
       ).join('');
 
-      autoTranslateFullArticle(art, paragraphs);
+      autoTranslateFullArticle(art, paragraphs, myRenderToken);
     }
   }
 
-  // 分句安全翻譯函數（防止段落超過 500 字元引發 MyMemory 限制報錯）
-  async function safeTranslateText(text) {
-    const clean = (text || '').trim();
-    if (!clean) return '';
+  let renderToken = 0;
+  let translateRequestId = 0;
+  const translatingArticleIds = new Set();
+  const translationCache = new Map();
 
-    // 1. 優先使用 Google Translate（無 500 字元限制）
+  function decodeHtmlEntities(str) {
+    if (!str || !str.includes('&')) return str || '';
+    const el = document.createElement('textarea');
+    el.innerHTML = str;
+    return el.value;
+  }
+
+  async function fetchWithTimeout(url, timeoutMs = 8000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=fr&tl=zh-TW&dt=t&q=${encodeURIComponent(clean)}`;
-      const res = await fetch(url);
+      return await fetch(url, { signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // 將長文字依句號安全切塊，避免超過 GET URL 長度或 API 單次字數上限
+  function splitTextIntoChunks(text, maxLen = 450) {
+    const clean = (text || '').trim();
+    if (!clean) return [];
+    if (clean.length <= maxLen) return [clean];
+
+    const sentences = clean.match(/[^.!?«»\n]+[.!?«»\n]*/g) || [clean];
+    const chunks = [];
+    let current = '';
+
+    for (const rawSent of sentences) {
+      const sent = rawSent.trim();
+      if (!sent) continue;
+      if (sent.length > maxLen) {
+        if (current) {
+          chunks.push(current);
+          current = '';
+        }
+        for (let i = 0; i < sent.length; i += maxLen) {
+          chunks.push(sent.slice(i, i + maxLen));
+        }
+      } else if ((current + ' ' + sent).trim().length > maxLen) {
+        if (current) chunks.push(current);
+        current = sent;
+      } else {
+        current = current ? `${current} ${sent}` : sent;
+      }
+    }
+    if (current) chunks.push(current);
+    return chunks;
+  }
+
+  async function translateChunk(chunk) {
+    const cacheKey = `chunk:${chunk}`;
+    if (translationCache.has(cacheKey)) {
+      return { text: translationCache.get(cacheKey), ok: true };
+    }
+
+    // 1. 優先使用 Google Translate
+    try {
+      const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=fr&tl=zh-TW&dt=t&q=${encodeURIComponent(chunk)}`;
+      const res = await fetchWithTimeout(url, 8000);
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data[0])) {
-          const trans = data[0].map(s => s[0] || '').join('');
+          const trans = decodeHtmlEntities(data[0].map(s => s[0] || '').join('')).trim();
           if (trans && !trans.includes('QUERY LENGTH LIMIT')) {
-            return trans;
+            translationCache.set(cacheKey, trans);
+            return { text: trans, ok: true };
           }
         }
       }
     } catch (_) {}
 
-    // 2. 若必須使用 MyMemory，將文字以句號拆成每句 < 250 字元小段落逐句翻譯後拼接
-    const sentences = clean.match(/[^.!?«»\n]+[.!?«»\n]*/g) || [clean];
-    const transParts = [];
-
-    for (const sent of sentences) {
-      const s = sent.trim();
-      if (!s) continue;
-      let partZh = '';
-      try {
-        const mmUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(s.slice(0, 300))}&langpair=fr|zh-TW`;
-        const res = await fetch(mmUrl);
-        if (res.ok) {
-          const d = await res.json();
-          const tText = d?.responseData?.translatedText || '';
-          if (tText && !tText.includes('QUERY LENGTH LIMIT EXCEEDED')) {
-            partZh = tText;
-          }
+    // 2. 備援使用 MyMemory（過濾額度耗盡與錯誤警告訊息）
+    try {
+      const mmUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(chunk.slice(0, 300))}&langpair=fr|zh-TW`;
+      const res = await fetchWithTimeout(mmUrl, 8000);
+      if (res.ok) {
+        const d = await res.json();
+        const status = Number(d?.responseStatus || 200);
+        const tText = decodeHtmlEntities(d?.responseData?.translatedText || '').trim();
+        const isErrorMsg = /MYMEMORY WARNING|QUERY LENGTH LIMIT|INVALID|PLEASE SELECT/i.test(tText);
+        if (status === 200 && tText && !isErrorMsg) {
+          translationCache.set(cacheKey, tText);
+          return { text: tText, ok: true };
         }
-      } catch (_) {}
-      transParts.push(partZh || s);
-    }
+      }
+    } catch (_) {}
 
-    return transParts.join(' ');
+    return { text: '', ok: false };
   }
 
-  // 自動非同步翻譯自訂文章為中文（逐段分句翻譯，絕對不超過字數限制）
-  async function autoTranslateFullArticle(art, paragraphs) {
-    const translatedList = [];
-    for (let i = 0; i < paragraphs.length; i++) {
-      const p = paragraphs[i];
-      const pZh = await safeTranslateText(p);
-      translatedList.push(pZh);
-      const targetEl = document.getElementById(`trans-p-${i}`);
-      if (targetEl) targetEl.textContent = pZh;
+  // 分句安全翻譯函數（支援長段落切塊、超時保護與快取）
+  async function safeTranslateText(text) {
+    const clean = (text || '').trim();
+    if (!clean) return '';
+
+    const chunks = splitTextIntoChunks(clean, 450);
+    const results = [];
+    let anySucceeded = false;
+
+    for (const chunk of chunks) {
+      const res = await translateChunk(chunk);
+      if (res.ok && res.text) {
+        anySucceeded = true;
+        results.push(res.text);
+      } else {
+        results.push(chunk);
+      }
     }
-    art.translation = translatedList.join('\n\n');
-    saveArticles();
+
+    return anySucceeded ? results.join('') : '';
+  }
+
+  // 自動非同步翻譯自訂文章為中文（防重複執行、防切換文章錯亂、失敗不寫入假翻譯）
+  async function autoTranslateFullArticle(art, paragraphs, myRenderToken) {
+    if (!art || translatingArticleIds.has(art.id)) return;
+    translatingArticleIds.add(art.id);
+
+    try {
+      const translatedList = [];
+      let allSucceeded = true;
+
+      for (let i = 0; i < paragraphs.length; i++) {
+        const p = paragraphs[i];
+        const pZh = await safeTranslateText(p);
+        if (!pZh) allSucceeded = false;
+        const display = pZh || '（此段翻譯暫時失敗，重新整理後將自動重試）';
+        translatedList.push(pZh || '');
+
+        if (currentId === art.id && myRenderToken === renderToken) {
+          const targetEl = document.getElementById(`trans-p-${i}`);
+          if (targetEl) targetEl.textContent = display;
+        }
+      }
+
+      if (allSucceeded && translatedList.every(Boolean)) {
+        art.translation = translatedList.join('\n\n');
+        saveArticles();
+      }
+    } finally {
+      translatingArticleIds.delete(art.id);
+    }
   }
 
   // 單字專用查詢：抓取 Google 翻譯辭典多義 (dt=bd)，必要時以原形 (lemma) 補查
   async function fetchDictTerms(word) {
+    const cacheKey = `dict:${word.toLowerCase()}`;
+    if (translationCache.has(cacheKey)) {
+      return translationCache.get(cacheKey);
+    }
     try {
       const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=fr&tl=zh-TW&dt=t&dt=bd&q=${encodeURIComponent(word)}`;
-      const res = await fetch(url);
+      const res = await fetchWithTimeout(url, 8000);
       if (!res.ok) return { terms: [], primary: '' };
       const data = await res.json();
       const terms = [];
@@ -224,13 +318,20 @@
         for (const posBlock of data[1]) {
           if (Array.isArray(posBlock[1])) {
             for (const term of posBlock[1].slice(0, 4)) {
-              if (term && !terms.includes(term)) terms.push(term);
+              const decoded = decodeHtmlEntities(term).trim();
+              if (decoded && !terms.includes(decoded)) terms.push(decoded);
             }
           }
         }
       }
-      const primary = Array.isArray(data[0]) ? data[0].map(s => s[0] || '').join('') : '';
-      return { terms, primary };
+      const primary = Array.isArray(data[0])
+        ? decodeHtmlEntities(data[0].map(s => s[0] || '').join('')).trim()
+        : '';
+      const result = { terms, primary };
+      if (terms.length > 0 || primary) {
+        translationCache.set(cacheKey, result);
+      }
+      return result;
     } catch (_) {
       return { terms: [], primary: '' };
     }
@@ -262,10 +363,12 @@
     return safeTranslateText(cleanWord);
   }
 
-  // 底部置底列單字/片語/選取翻譯
+  // 底部置底列單字/片語/選取翻譯（具請求序號防覆蓋）
   async function performTranslation(text) {
     const clean = (text || '').trim();
     if (!clean) return;
+
+    const myReqId = ++translateRequestId;
 
     dockFr.textContent = clean.length > 50 ? clean.slice(0, 48) + '…' : clean;
     dockZh.textContent = '翻譯中...';
@@ -300,6 +403,8 @@
     const isSingleWord = !/\s/.test(clean) && clean.length <= 35;
     if (isSingleWord) {
       const dictTrans = await safeTranslateWord(clean, lemma);
+      if (myReqId !== translateRequestId) return;
+
       if (curatedHint && dictTrans) {
         // 合併內建核心釋義與辭典多義，去重複
         const merged = curatedHint.split(/[、；;，,]/).map(s => s.trim()).filter(Boolean);
@@ -312,6 +417,8 @@
         dockZh.textContent = merged.slice(0, 6).join('、');
       } else if (dictTrans) {
         dockZh.textContent = dictTrans;
+      } else if (!curatedHint) {
+        dockZh.textContent = '翻譯暫時無法使用（請檢查網路連線）';
       }
       return;
     }
@@ -319,9 +426,9 @@
     if (curatedHint) return;
 
     const trans = await safeTranslateText(clean);
-    if (trans) {
-      dockZh.textContent = trans;
-    }
+    if (myReqId !== translateRequestId) return;
+
+    dockZh.textContent = trans || '翻譯暫時無法使用（請檢查網路連線）';
   }
 
   // 監聽事件
