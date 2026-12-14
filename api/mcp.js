@@ -1,31 +1,110 @@
 const {
-  readLibrary,
   translateFrench,
   fetchArticleFromUrl
 } = require('../lib/atelier-core.js');
 
 const SERVER_INFO = {
   name: 'atelier-de-lecture',
-  version: '1.0.0'
+  version: '2.0.0'
 };
 
 const SUPPORTED_PROTOCOL_VERSION = '2024-11-05';
 
+const FIREBASE_PROJECT_ID = 'franceparagraf';
+const FIRESTORE_DOC_URL = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents/atelier_library/default`;
+
+// Lightweight Firestore REST Value <-> JS converters
+function fromFirestoreValue(val) {
+  if (!val || typeof val !== 'object') return null;
+  if ('stringValue' in val) return val.stringValue;
+  if ('integerValue' in val) return Number(val.integerValue);
+  if ('doubleValue' in val) return Number(val.doubleValue);
+  if ('booleanValue' in val) return Boolean(val.booleanValue);
+  if ('nullValue' in val) return null;
+  if ('timestampValue' in val) return val.timestampValue;
+  if ('arrayValue' in val) {
+    return (val.arrayValue.values || []).map(fromFirestoreValue);
+  }
+  if ('mapValue' in val) {
+    const out = {};
+    const fields = val.mapValue.fields || {};
+    for (const [k, v] of Object.entries(fields)) {
+      out[k] = fromFirestoreValue(v);
+    }
+    return out;
+  }
+  return null;
+}
+
+function toFirestoreValue(val) {
+  if (val === null || val === undefined) return { nullValue: null };
+  if (typeof val === 'string') return { stringValue: val };
+  if (typeof val === 'boolean') return { booleanValue: val };
+  if (typeof val === 'number') {
+    return Number.isInteger(val) ? { integerValue: String(val) } : { doubleValue: val };
+  }
+  if (Array.isArray(val)) {
+    return { arrayValue: { values: val.map(toFirestoreValue) } };
+  }
+  if (typeof val === 'object') {
+    const fields = {};
+    for (const [k, v] of Object.entries(val)) {
+      if (v !== undefined) fields[k] = toFirestoreValue(v);
+    }
+    return { mapValue: { fields } };
+  }
+  return { stringValue: String(val) };
+}
+
+async function readArticlesFromFirestore() {
+  const res = await fetch(FIRESTORE_DOC_URL, { method: 'GET' });
+  if (res.status === 404) return [];
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`讀取 Firestore 失敗 (${res.status}): ${errText}`);
+  }
+  const doc = await res.json();
+  const fields = doc.fields || {};
+  const articles = fields.articles ? fromFirestoreValue(fields.articles) : [];
+  return Array.isArray(articles) ? articles : [];
+}
+
+async function writeArticlesToFirestore(articles) {
+  const payload = {
+    fields: {
+      articles: toFirestoreValue(articles),
+      updatedAt: { stringValue: new Date().toISOString() }
+    }
+  };
+  const res = await fetch(
+    `${FIRESTORE_DOC_URL}?updateMask.fieldPaths=articles&updateMask.fieldPaths=updatedAt`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }
+  );
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`寫入 Firestore 失敗 (${res.status}): ${errText}`);
+  }
+  return true;
+}
+
 const TOOLS = [
   {
     name: 'list_articles',
-    description: '列出 L\'Atelier de Lecture 書庫中的所有法文文章摘要。',
+    description: '列出法文閱讀器雲端書庫（Firestore）中的所有法文文章摘要。',
     inputSchema: {
       type: 'object',
       properties: {
-        category: { type: 'string', description: '可選：依文章分類篩選' },
-        query: { type: 'string', description: '可選：關鍵字搜尋標題、副標題或內文' }
+        query: { type: 'string', description: '可選：關鍵字搜尋標題或內文' }
       }
     }
   },
   {
     name: 'get_article',
-    description: '取得指定法文文章的完整正文內容與所有螢光筆重點標記。',
+    description: '取得指定法文文章的完整正文內容與中文翻譯。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -35,15 +114,27 @@ const TOOLS = [
     }
   },
   {
-    name: 'list_vocabulary',
-    description: '列出法文生字本中的所有生字與片語。',
+    name: 'add_article',
+    description: '新增一篇法文文章到法文閱讀器雲端書庫（即時同步至網頁版）。',
     inputSchema: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: '可選：搜尋法文單字、原形或中文翻譯' },
-        articleId: { type: 'string', description: '可選：只列出特定文章的生字' },
-        maxMastery: { type: 'number', description: '可選：只列出熟練度小於等於此值 (0-5) 的生字' }
-      }
+        title: { type: 'string', description: '文章標題' },
+        content: { type: 'string', description: '法文內文（段落之間以空行分隔）' },
+        translation: { type: 'string', description: '可選：繁體中文對照翻譯（若留空，網頁開啟時會自動翻譯）' }
+      },
+      required: ['title', 'content']
+    }
+  },
+  {
+    name: 'delete_article',
+    description: '從法文閱讀器雲端書庫刪除指定文章。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        articleId: { type: 'string', description: '要刪除的文章 ID 或標題關鍵字' }
+      },
+      required: ['articleId']
     }
   },
   {
@@ -60,11 +151,12 @@ const TOOLS = [
   },
   {
     name: 'import_article_from_url',
-    description: '從法文新聞或法文維基百科網址 (URL) 自動擷取乾淨正文（唯讀預覽）。',
+    description: '從法文新聞或法文維基百科網址 (URL) 自動擷取乾淨正文，可選擇直接存入雲端書庫。',
     inputSchema: {
       type: 'object',
       properties: {
-        url: { type: 'string', description: '要擷取的法文文章網址 (http:// 或 https://)' }
+        url: { type: 'string', description: '要擷取的法文文章網址 (http:// 或 https://)' },
+        save: { type: 'boolean', description: '可選：是否直接儲存到雲端書庫（預設 false）' }
       },
       required: ['url']
     }
@@ -73,47 +165,29 @@ const TOOLS = [
 
 const RESOURCES = [
   {
-    uri: 'atelier://library',
-    name: 'L\'Atelier de Lecture 完整資料庫',
-    description: '包含設定、所有法文文章、螢光筆標記與生字本的完整 JSON 資料',
-    mimeType: 'application/json'
-  },
-  {
     uri: 'atelier://articles',
-    name: '法文文章書庫摘要',
-    description: '所有已收錄法文文章的清單與基本資訊',
-    mimeType: 'application/json'
-  },
-  {
-    uri: 'atelier://vocabulary',
-    name: '法文生字本',
-    description: '所有已收錄的法文生字、翻譯、語法筆記與熟練度',
+    name: '法文文章書庫',
+    description: 'Firestore 雲端書庫中所有法文文章的清單與內容',
     mimeType: 'application/json'
   }
 ];
 
-function findArticle(articles, articleId) {
-  const exact = articles.find(a => a.id === articleId);
-  if (exact) return exact;
+function findArticleIndex(articles, articleId) {
+  const exactIdx = articles.findIndex(a => a.id === articleId);
+  if (exactIdx !== -1) return exactIdx;
   const lower = String(articleId || '').toLowerCase();
-  return articles.find(a => (a.title || '').toLowerCase().includes(lower));
+  return articles.findIndex(a => (a.title || '').toLowerCase().includes(lower));
 }
 
 async function handleToolCall(name, args = {}) {
   switch (name) {
     case 'list_articles': {
-      const db = readLibrary();
-      let articles = db.articles || [];
-      if (args.category) {
-        const cat = args.category.toLowerCase();
-        articles = articles.filter(a => (a.category || '').toLowerCase().includes(cat));
-      }
+      let articles = await readArticlesFromFirestore();
       if (args.query) {
         const q = args.query.toLowerCase();
         articles = articles.filter(
           a =>
             (a.title || '').toLowerCase().includes(q) ||
-            (a.subtitle || '').toLowerCase().includes(q) ||
             (a.content || '').toLowerCase().includes(q)
         );
       }
@@ -122,40 +196,43 @@ async function handleToolCall(name, args = {}) {
         articles: articles.map(a => ({
           id: a.id,
           title: a.title,
-          subtitle: a.subtitle || '',
-          category: a.category || '',
-          progress: a.progress || 0,
-          highlightCount: Array.isArray(a.highlights) ? a.highlights.length : 0
+          hasTranslation: Boolean(a.translation),
+          length: (a.content || '').length
         }))
       };
     }
 
     case 'get_article': {
-      const db = readLibrary();
-      const article = findArticle(db.articles || [], args.articleId);
-      if (!article) throw new Error(`找不到文章：${args.articleId}`);
-      return article;
+      const articles = await readArticlesFromFirestore();
+      const idx = findArticleIndex(articles, args.articleId);
+      if (idx === -1) throw new Error(`找不到文章：${args.articleId}`);
+      return articles[idx];
     }
 
-    case 'list_vocabulary': {
-      const db = readLibrary();
-      let vocab = db.vocabulary || [];
-      if (args.articleId) {
-        vocab = vocab.filter(v => v.articleId === args.articleId);
-      }
-      if (typeof args.maxMastery === 'number') {
-        vocab = vocab.filter(v => (v.mastery || 0) <= args.maxMastery);
-      }
-      if (args.query) {
-        const q = args.query.toLowerCase();
-        vocab = vocab.filter(
-          v =>
-            (v.word || '').toLowerCase().includes(q) ||
-            (v.lemma || '').toLowerCase().includes(q) ||
-            (v.translation || '').toLowerCase().includes(q)
-        );
-      }
-      return { count: vocab.length, vocabulary: vocab };
+    case 'add_article': {
+      const title = String(args.title || '').trim();
+      const content = String(args.content || '').trim();
+      if (!title || !content) throw new Error('缺少必要欄位：title 與 content');
+
+      const articles = await readArticlesFromFirestore();
+      const newArticle = {
+        id: 'art-' + Date.now(),
+        title,
+        content,
+        translation: String(args.translation || '').trim()
+      };
+      articles.unshift(newArticle);
+      await writeArticlesToFirestore(articles);
+      return { ok: true, article: newArticle, totalCount: articles.length };
+    }
+
+    case 'delete_article': {
+      const articles = await readArticlesFromFirestore();
+      const idx = findArticleIndex(articles, args.articleId);
+      if (idx === -1) throw new Error(`找不到文章：${args.articleId}`);
+      const [removed] = articles.splice(idx, 1);
+      await writeArticlesToFirestore(articles);
+      return { ok: true, deleted: { id: removed.id, title: removed.title }, totalCount: articles.length };
     }
 
     case 'translate_french': {
@@ -164,7 +241,20 @@ async function handleToolCall(name, args = {}) {
     }
 
     case 'import_article_from_url': {
-      return await fetchArticleFromUrl(args.url);
+      const fetched = await fetchArticleFromUrl(args.url);
+      if (args.save) {
+        const articles = await readArticlesFromFirestore();
+        const newArticle = {
+          id: 'art-' + Date.now(),
+          title: fetched.title || '未命名文章',
+          content: fetched.content || '',
+          translation: ''
+        };
+        articles.unshift(newArticle);
+        await writeArticlesToFirestore(articles);
+        return { ok: true, saved: true, article: newArticle, totalCount: articles.length };
+      }
+      return fetched;
     }
 
     default:
@@ -172,23 +262,11 @@ async function handleToolCall(name, args = {}) {
   }
 }
 
-function handleResourceRead(uri) {
-  const db = readLibrary();
-  if (uri === 'atelier://library') return JSON.stringify(db, null, 2);
+async function handleResourceRead(uri) {
   if (uri === 'atelier://articles') {
-    return JSON.stringify(
-      (db.articles || []).map(a => ({
-        id: a.id,
-        title: a.title,
-        subtitle: a.subtitle || '',
-        category: a.category || '',
-        progress: a.progress || 0
-      })),
-      null,
-      2
-    );
+    const articles = await readArticlesFromFirestore();
+    return JSON.stringify(articles, null, 2);
   }
-  if (uri === 'atelier://vocabulary') return JSON.stringify(db.vocabulary || [], null, 2);
   throw new Error(`找不到資源：${uri}`);
 }
 
@@ -207,6 +285,7 @@ module.exports = async function handler(req, res) {
       version: SERVER_INFO.version,
       transport: 'streamable-http',
       endpoint: '/api/mcp',
+      firebaseProject: FIREBASE_PROJECT_ID,
       tools: TOOLS.map(t => t.name)
     });
   }
@@ -270,7 +349,7 @@ module.exports = async function handler(req, res) {
 
       case 'resources/read': {
         const uri = params && params.uri;
-        const text = handleResourceRead(uri);
+        const text = await handleResourceRead(uri);
         return res.status(200).json({
           jsonrpc: '2.0',
           id,

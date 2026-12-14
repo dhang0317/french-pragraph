@@ -32,7 +32,7 @@ function hashArticles(articles) {
 }
 
 async function saveArticlesToCloud(articles) {
-  if (!Array.isArray(articles) || articles.length === 0) return;
+  if (!Array.isArray(articles)) return;
   const serialized = hashArticles(articles);
   if (serialized === lastSavedHash) return;
   lastSavedHash = serialized;
@@ -59,7 +59,7 @@ function startRealtimeSync(onUpdate, getLocalArticles) {
       snapshot => {
         if (snapshot.exists()) {
           const data = snapshot.data();
-          if (Array.isArray(data.articles) && data.articles.length > 0) {
+          if (Array.isArray(data.articles)) {
             const incomingHash = hashArticles(data.articles);
             if (incomingHash !== lastSavedHash) {
               lastSavedHash = incomingHash;

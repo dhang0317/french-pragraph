@@ -1,81 +1,13 @@
 (function () {
   'use strict';
 
-  const STORAGE_KEY = 'french_clean_reader_v6';
+  const STORAGE_KEY = 'french_clean_reader_v7';
+  const LEGACY_DEFAULT_IDS = new Set(['petit-prince', 'paris-cafe']);
 
-  const DEFAULT_ARTICLES = [
-    {
-      id: 'petit-prince',
-      title: 'Le Petit Prince',
-      content: `C'est alors qu'apparut le renard :
-
-« Bonjour », dit le renard.
-
-« Bonjour », répondit poliment le petit prince, qui se retourna mais ne vit rien.
-
-« Je suis là, dit la voix, sous le pommier... »
-
-« Qui es-tu ? dit le petit prince. Tu es bien joli... »
-
-« Je suis un renard », dit le renard.
-
-« Viens jouer avec moi, lui proposa le petit prince. Je suis tellement triste... »
-
-« Je ne puis pas jouer avec toi, dit le renard. Je ne suis pas apprivoisé. »
-
-« Ah ! pardon », fit le petit prince. Mais, après réflexion, il ajouta : « Qu'est-ce que signifie "apprivoiser" ? »
-
-« C'est une chose trop oubliée, dit le renard. Ça signifie "créer des liens..." »
-
-« Créer des liens ? »
-
-« Bien sûr, dit le renard. Tu n'es encore pour moi qu'un petit garçon tout semblable à cent mille petits garçons. Et je n'ai pas besoin de toi. Et tu n'as pas besoin de moi non plus. Je ne suis pour toi qu'un renard semblable à cent mille renards. Mais, si tu m'apprivoises, nous aurons besoin l'un de l'autre. Tu seras pour moi unique au monde. Je serai pour toi unique au monde... »
-
-« Voici mon secret. Il est très simple : on ne voit bien qu'avec le cœur. L'essentiel est invisible pour les yeux. »`,
-      translation: `就在這時，狐狸出現了：
-
-「你好」，狐狸說道。
-
-「你好」，小王子很有禮貌地回答，他轉過身來，卻什麼也沒看見。
-
-「我在這裡，」那個聲音說，「在蘋果樹下……」
-
-「你是誰？」小王子說。「你好漂亮……」
-
-「我是一隻狐狸」，狐狸說。
-
-「來陪我玩吧，」小王子向牠提議，「我好難過……」
-
-「我不能跟你一起玩，」狐狸說。「我還沒有被馴服。」
-
-「啊！對不起」，小王子說。但是，想了想之後，他又問道：「『馴服』是什麼意思？」
-
-「這是一件太常被遺忘的事了，」狐狸說。「意思就是『建立關係（羈絆）……』」
-
-「建立關係？」
-
-「當然，」狐狸說。「對我來說，你現在還只是一個小男孩，和千千萬萬個小男孩一模一樣。我不需要你，你也不需要我。對你而言，我只不過是一隻狐狸，和千千萬萬隻狐狸沒兩樣。但是，如果你馴服了我，我們就會彼此需要。對我來說，你就是世界上獨一無二的；對你來說，我也會是世界上獨一無二的……」
-
-「這就是我的秘密。非常簡單：只有用心才能看得清楚。真正重要的事物，用眼睛是看不見的。」`
-    },
-    {
-      id: 'paris-cafe',
-      title: 'Les Cafés de Paris',
-      content: `À Paris, le café n'est pas seulement un lieu où l'on boit un expresso rapide avant d'aller travailler. C'est une véritable institution sociale, un théâtre quotidien et un refuge pour l'esprit.
-
-Dès le matin, les terrasses s'animent. Les serveurs, vêtus de leur tablier traditionnel, circulent avec une agilité remarquable entre les petites tables rondes. On y commande un café crème accompagné d'un croissant doré et croustillant, tout en feuilletant le journal du jour.
-
-Aujourd'hui encore, s'asseoir en terrasse permet de ralentir le rythme effréné de la vie moderne. Que l'on soit seul avec un roman ou entouré d'amis, le café parisien demeure le symbole vivant de la convivialité française.`,
-      translation: `在巴黎，咖啡館不僅僅是人們上班前快速喝一杯濃縮咖啡的地方。它是名副其實的社會文化象徵、每日上演的人間劇場，也是靈魂的心靈避風港。
-
-清晨時分，露天咖啡座便熱鬧起來。身穿傳統黑白圍裙的服務生，身手矯健地穿梭在一張張小圓桌之間。人們點一杯鮮奶咖啡，配上一只金黃酥脆的可頌麵包，悠閒地翻閱著當天的日報。
-
-時至今日，坐在露天座位上依然能讓人放慢現代生活急促緊湊的步調。無論是獨自手捧一本小說，或是與三五好友歡聚，巴黎咖啡館始終是法國親切好客與生活品味的鮮活代表。`
-    }
-  ];
+  const DEFAULT_ARTICLES = [];
 
   let articles = loadArticles();
-  let currentId = articles[0].id;
+  let currentId = articles[0] ? articles[0].id : null;
   let currentFontSize = 23;
   let showTranslation = true;
 
@@ -105,13 +37,15 @@ Aujourd'hui encore, s'asseoir en terrasse permet de ralentir le rythme effréné
 
   function loadArticles() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('french_clean_reader_v6');
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) {
+          return parsed.filter(a => a && !LEGACY_DEFAULT_IDS.has(a.id));
+        }
       }
     } catch (_) {}
-    return DEFAULT_ARTICLES;
+    return DEFAULT_ARTICLES.slice();
   }
 
   function saveArticles(skipCloud) {
@@ -132,10 +66,15 @@ Aujourd'hui encore, s'asseoir en terrasse permet de ralentir le rythme effréné
   }
 
   function getCurrent() {
+    if (!articles.length) return null;
     return articles.find(a => a.id === currentId) || articles[0];
   }
 
   function renderDropdown() {
+    if (!articles.length) {
+      articleSelect.innerHTML = '<option value="">尚無文章</option>';
+      return;
+    }
     articleSelect.innerHTML = articles.map(a =>
       `<option value="${escapeHtml(a.id)}" ${a.id === currentId ? 'selected' : ''}>${escapeHtml(a.title)}</option>`
     ).join('');
@@ -144,6 +83,13 @@ Aujourd'hui encore, s'asseoir en terrasse permet de ralentir le rythme effréné
   // 渲染左側純法文 + 右側完整中文對照
   async function renderContent() {
     const art = getCurrent();
+    if (!art) {
+      currentId = null;
+      articleTitle.textContent = '尚無文章';
+      articleBody.innerHTML = '<p class="para-block" style="color: var(--text-muted);">請點擊右上角「上傳文章」或透過 MCP 新增法文文章。</p>';
+      articleTranslation.innerHTML = '<p class="trans-para" style="color: var(--text-muted);">新增文章後將自動顯示中文翻譯。</p>';
+      return;
+    }
     currentId = art.id;
     articleTitle.textContent = art.title;
 
