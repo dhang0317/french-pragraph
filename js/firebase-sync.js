@@ -1,5 +1,4 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js';
-import { getAnalytics } from 'https://www.gstatic.com/firebasejs/11.0.1/firebase-analytics.js';
 import {
   getFirestore,
   doc,
@@ -8,21 +7,15 @@ import {
 } from 'https://www.gstatic.com/firebasejs/11.0.1/firebase-firestore.js';
 
 const firebaseConfig = {
-  apiKey: 'AIzaSyA1mGOdJbVljGaQHj4Sjvomj3Pigpc9Cvs',
-  authDomain: 'francais-55691.firebaseapp.com',
-  projectId: 'francais-55691',
-  storageBucket: 'francais-55691.firebasestorage.app',
-  messagingSenderId: '394450809963',
-  appId: '1:394450809963:web:cc91e410bf87b3427f2d2e',
-  measurementId: 'G-M4CW8J99HD'
+  apiKey: 'AIzaSyANvDGsQrfJLUdBoLzAZ8dWR3HIVM4SoqI',
+  authDomain: 'franceparagraf.firebaseapp.com',
+  projectId: 'franceparagraf',
+  storageBucket: 'franceparagraf.firebasestorage.app',
+  messagingSenderId: '538531795191',
+  appId: '1:538531795191:web:dd13485ee9015619df43f2'
 };
 
 const app = initializeApp(firebaseConfig);
-try {
-  getAnalytics(app);
-} catch (_) {
-  // Analytics may be unavailable in offline or restricted environments
-}
 
 const db = getFirestore(app);
 const LIBRARY_DOC_REF = doc(db, 'atelier_library', 'default');
