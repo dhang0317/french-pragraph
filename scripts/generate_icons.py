@@ -263,15 +263,15 @@ def main() -> None:
     svg_path = ICONS_DIR / "icon.svg"
     svg_path.write_text(generate_svg(), encoding="utf-8")
 
-    # 2. Standard PWA PNG icons (rounded squircle)
-    render_icon(512, rounded=True, content_scale=1.0).save(ICONS_DIR / "icon-512.png")
-    render_icon(192, rounded=True, content_scale=1.0).save(ICONS_DIR / "icon-192.png")
+    # 2. Standard PWA PNG icons (opaque full-bleed square; OS applies its own mask)
+    render_icon(512, rounded=False, content_scale=0.92).convert("RGB").save(ICONS_DIR / "icon-512.png")
+    render_icon(192, rounded=False, content_scale=0.92).convert("RGB").save(ICONS_DIR / "icon-192.png")
 
     # 3. Maskable PWA icon (full-bleed square, 80% safe-zone scaling)
-    render_icon(512, rounded=False, content_scale=0.80).save(ICONS_DIR / "icon-maskable-512.png")
+    render_icon(512, rounded=False, content_scale=0.80).convert("RGB").save(ICONS_DIR / "icon-maskable-512.png")
 
     # 4. Apple Touch Icon (180x180 full-bleed square; iOS applies its own corner mask)
-    render_icon(180, rounded=False, content_scale=0.92).save(ICONS_DIR / "apple-touch-icon.png")
+    render_icon(180, rounded=False, content_scale=0.92).convert("RGB").save(ICONS_DIR / "apple-touch-icon.png")
 
     # 5. Browser favicons
     fav32 = render_icon(32, rounded=True, content_scale=1.06)
