@@ -1,4 +1,4 @@
-const CACHE_NAME = 'atelier-de-lecture-v10';
+const CACHE_NAME = 'atelier-de-lecture-v11';
 const PRECACHE_URLS = [
   './',
   './index.html',

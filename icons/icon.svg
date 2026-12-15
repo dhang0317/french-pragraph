@@ -1,49 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#f9f6ef"/>
-      <stop offset="100%" stop-color="#ede4d3"/>
-    </linearGradient>
-    <filter id="shadow" x="-10%" y="-10%" width="120%" height="125%">
-      <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#4a2e24" flood-opacity="0.14"/>
-    </filter>
-  </defs>
+  <!-- Rich French Bordeaux background -->
+  <rect width="512" height="512" rx="112" fill="#7e1f2e"/>
 
-  <!-- Warm parchment squircle background -->
-  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
-  <rect x="28" y="28" width="456" height="456" rx="90" fill="none" stroke="#d4c6ae" stroke-width="4" stroke-opacity="0.7"/>
+  <!-- Crisp offset shadow -->
+  <rect x="108" y="102" width="312" height="332" rx="48" fill="#5c121e"/>
 
-  <!-- Open book -->
-  <g filter="url(#shadow)">
-    <!-- Burgundy hardcover -->
-    <rect x="82" y="144" width="348" height="232" rx="22" fill="#8a2534"/>
-    <rect x="82" y="354" width="348" height="22" rx="11" fill="#681825"/>
+  <!-- Pure white page card -->
+  <rect x="96" y="86" width="312" height="332" rx="48" fill="#ffffff"/>
 
-    <!-- Left & Right pages -->
-    <rect x="98" y="130" width="158" height="226" rx="14" fill="#fffdf9" stroke="#d4c6ae" stroke-width="3"/>
-    <rect x="256" y="130" width="158" height="226" rx="14" fill="#fffdf9" stroke="#d4c6ae" stroke-width="3"/>
+  <!-- Bold serif Fr monogram -->
+  <text x="252" y="294" text-anchor="middle" font-family="Georgia, 'Liberation Serif', 'Times New Roman', serif" font-size="206" font-weight="bold" fill="#7e1f2e">Fr</text>
 
-    <!-- Spine shading & crease -->
-    <rect x="242" y="133" width="14" height="220" fill="#f4ede1"/>
-    <rect x="256" y="133" width="14" height="220" fill="#faf6ee"/>
-    <line x1="256" y1="132" x2="256" y2="356" stroke="#d4c6ae" stroke-width="3"/>
+  <!-- Crisp French tricolor bar -->
+  <clipPath id="bar-clip">
+    <rect x="146" y="342" width="212" height="24" rx="12"/>
+  </clipPath>
+  <g clip-path="url(#bar-clip)">
+    <rect x="146" y="342" width="74" height="24" fill="#1d3e72"/>
+    <rect x="220" y="342" width="64" height="24" fill="#e8e2d8"/>
+    <rect x="284" y="342" width="74" height="24" fill="#c82838"/>
   </g>
-
-  <!-- French tricolor bookmark ribbon -->
-  <g>
-    <rect x="132" y="112" width="12" height="66" fill="#26426b"/>
-    <rect x="144" y="112" width="12" height="66" fill="#faf8f3"/>
-    <rect x="156" y="112" width="12" height="66" fill="#a42e3a"/>
-    <polygon points="132,178 150,166 168,178" fill="#fffdf9"/>
-  </g>
-
-  <!-- Left page editorial text lines -->
-  <rect x="126" y="209" width="98" height="10" rx="5" fill="#8a2534"/>
-  <rect x="126" y="242" width="102" height="8" rx="4" fill="#b6a58d"/>
-  <rect x="126" y="270" width="92" height="8" rx="4" fill="#b6a58d"/>
-  <rect x="126" y="298" width="74" height="8" rx="4" fill="#b6a58d"/>
-
-  <!-- Right page Fr monogram -->
-  <text x="336" y="274" text-anchor="middle" font-family="Georgia, 'Liberation Serif', 'Times New Roman', serif" font-size="104" font-weight="bold" fill="#8a2534">Fr</text>
-  <rect x="304" y="298" width="64" height="7" rx="3.5" fill="#8a2534" fill-opacity="0.62"/>
 </svg>
