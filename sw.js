@@ -1,4 +1,4 @@
-const CACHE_NAME = 'atelier-de-lecture-v11';
+const CACHE_NAME = 'atelier-de-lecture-v12';
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -7,13 +7,12 @@ const PRECACHE_URLS = [
   './js/app.js?v=14',
   './js/firebase-sync.js?v=3',
   './data/library.json',
-  './manifest.json',
-  './favicon.ico',
-  './icons/icon.svg',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/icon-maskable-512.png',
-  './icons/apple-touch-icon.png'
+  './manifest.json?v=3',
+  './apple-touch-icon.png?v=3',
+  './icons/icon.svg?v=3',
+  './icons/icon-192.png?v=3',
+  './icons/icon-512.png?v=3',
+  './icons/icon-maskable-512.png?v=3'
 ];
 
 self.addEventListener('install', event => {
